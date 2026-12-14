@@ -1,0 +1,131 @@
+/* 订阅更新区块：样式独立成文件，沿用首页的设计变量（ink / paper / accent）
+   区块背景是浅色（.section 默认纸色），左侧文案用 ink 令牌；
+   右侧表单卡片是深色（--ink-2），卡片内文字用 paper 令牌。 */
+
+.subscribe {
+  border-top: 1px solid var(--ink-c);
+}
+
+.subscribe__inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: center;
+}
+
+.subscribe__title {
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: clamp(2.2rem, 4.6vw, 3.6rem);
+  line-height: 1.08;
+  letter-spacing: .02em;
+  margin: .6rem 0 1rem;
+  color: var(--ink);
+}
+
+.subscribe__lede {
+  color: var(--ink-a);
+  max-width: 34rem;
+  line-height: 1.9;
+  font-size: .95rem;
+  margin: 0;
+}
+
+.subscribe__form {
+  border: 1px solid var(--ink-c);
+  padding: clamp(1.4rem, 3vw, 2.2rem);
+  background: var(--ink-2);
+}
+
+.subscribe__label {
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .72rem;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--paper-a);
+  margin-bottom: .8rem;
+}
+
+.subscribe__row {
+  display: flex;
+  gap: .6rem;
+  flex-wrap: wrap;
+}
+
+.subscribe__input {
+  flex: 1 1 15rem;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--paper-b);
+  color: var(--paper);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: .95rem;
+  padding: .65rem .2rem;
+  outline: none;
+  transition: border-color .2s ease;
+}
+
+.subscribe__input::placeholder {
+  color: var(--paper-a);
+  opacity: .55;
+}
+
+.subscribe__input:focus {
+  border-bottom-color: var(--accent-text-ink);
+}
+
+.subscribe__btn {
+  flex: 0 0 auto;
+  border: 1px solid var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  font-family: 'Noto Sans SC', sans-serif;
+  font-weight: 700;
+  font-size: .86rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  padding: .65rem 1.6rem;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease, opacity .2s ease;
+}
+
+.subscribe__btn:hover:not(:disabled) {
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
+}
+
+.subscribe__btn:disabled {
+  opacity: .55;
+  cursor: progress;
+}
+
+/* 提示语与说明在深色表单卡片内：用 paper 令牌 */
+.subscribe__msg {
+  min-height: 1.4rem;
+  margin: .9rem 0 0;
+  font-size: .88rem;
+  color: var(--paper-a);
+}
+
+.subscribe__msg[data-kind='ok'] {
+  color: var(--accent-text-ink);
+}
+
+.subscribe__msg[data-kind='warn'] {
+  color: var(--paper);
+}
+
+.subscribe__note {
+  margin: .4rem 0 0;
+  font-size: .78rem;
+  line-height: 1.7;
+  color: var(--paper-a);
+  opacity: .8;
+}
+
+@media (max-width: 900px) {
+  .subscribe__inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

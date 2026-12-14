@@ -17,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+SC:wght@400;700;900&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link href="assets/css/home-archive.css" rel="stylesheet">
+<link href="components/subscribe/subscribe.css" rel="stylesheet">
 </head>
 
 <body class="archive">
@@ -261,6 +262,28 @@
     </div>
   </section>
 
+  <!-- ══ subscribe ═══════════════════════════════════════════════════════ -->
+  <section class="section subscribe" id="subscribe" aria-labelledby="subscribeTitle">
+    <div class="wrap subscribe__inner">
+      <div class="subscribe__copy">
+        <p class="kicker">Subscribe · 订阅更新</p>
+        <h2 class="subscribe__title" id="subscribeTitle">新专辑入库，<br>第一时间推到你手机</h2>
+        <p class="subscribe__lede">填上你自己的服务器酱 SendKey，新专辑发布时我们直接推一条到你的设备。只发新增，不再打扰。</p>
+      </div>
+
+      <form class="subscribe__form" id="subscribeForm" novalidate>
+        <label class="subscribe__label" for="subscribeSendKey">服务器酱 SendKey</label>
+        <div class="subscribe__row">
+          <input class="subscribe__input" id="subscribeSendKey" name="sendKey" type="text"
+                 placeholder="sctp… 或 scx-…" autocomplete="off" spellcheck="false" required>
+          <button class="subscribe__btn" type="submit">订阅</button>
+        </div>
+        <p class="subscribe__msg" id="subscribeMsg" role="status" aria-live="polite"></p>
+        <p class="subscribe__note">提交后会立刻收到一条确认推送，点消息里的链接才算订阅成功；每条通知里都带一键退订链接。</p>
+      </form>
+    </div>
+  </section>
+
 </main>
 
 <!-- ══ footer ═══════════════════════════════════════════════════════════ -->
@@ -308,5 +331,6 @@
 
 <script src="components/shared/folia-player.js"></script>
 <script src="assets/js/home-archive.js"></script>
+<script src="components/subscribe/subscribe.js"></script>
 </body>
 </html>

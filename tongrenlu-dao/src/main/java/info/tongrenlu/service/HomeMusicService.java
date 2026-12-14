@@ -13,6 +13,8 @@ import info.tongrenlu.mapper.ArticleTagMapper;
 import info.tongrenlu.mapper.TagMapper;
 import info.tongrenlu.mapper.TrackMapper;
 import info.tongrenlu.model.*;
+import info.tongrenlu.push.AlbumPublishedEvent;
+import info.tongrenlu.push.PublishEventCollector;
 import info.tongrenlu.support.CloudMusicAlbumFetchException;
 import info.tongrenlu.support.CloudMusicHttpClient;
 import info.tongrenlu.support.CloudMusicRequestException;
@@ -20,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +57,15 @@ public class HomeMusicService {
      * 云音乐接口 HTTP 客户端：统一设置连接/读取超时，避免上游卡住时无限期挂起。
      */
     private final CloudMusicHttpClient cloudMusicHttpClient = new CloudMusicHttpClient();
+
+    /**
+     * 专辑发布事件收集器：把「新发布的专辑」攒起来，由定时任务汇总成邮件 / 服务器酱通知。
+     *
+     * <p>用字段注入而不是构造参数：HomeMusicService 被多处手工 new（测试），改构造签名会连累一片；
+     * 而且没启用推送时这个依赖可以不存在，调用处一律判空。
+     */
+    @Autowired(required = false)
+    private PublishEventCollector publishEventCollector;
 
     /**
      * 网易云接口基址。默认指向本机自建的 NeteaseCloudMusicApi（0.0.0.0:3000），
@@ -306,12 +318,18 @@ public class HomeMusicService {
                 saveCloudMusicTrackList(songs, articleBean);
             }
 
+            // 发布前记住旧状态：只有「此前没发布过」才值得通知订阅者，重复发布不重复通知
+            boolean newlyPublished = !"1".equals(articleBean.getPublishFlg());
+
             articleBean.setCloudMusicId(cloudMusicId);
             articleBean.setCloudMusicPicUrl(cloudMusicPicUrl);
             articleBean.setCloudMusicName(title);
             articleBean.setPublishFlg("1");
 
             int updateResult = this.articleMapper.updateById(articleBean);
+            if (updateResult > 0 && newlyPublished) {
+                collectPublished(articleBean);
+            }
 
             return updateResult > 0;
 
@@ -541,6 +559,10 @@ public class HomeMusicService {
         // 静默 return 会让调用方把「未入库」当成「导入成功」并推进进度序号，专辑被永久静默跳过。
         CloudMusicAlbum cloudMusicAlbum = this.getCloudMusicAlbumByIdOrThrow(cloudMusicId);
 
+        // 这张专辑此前发布过吗：每日导入会反复重导同一批专辑，
+        // 只有「真正首次发布」（库里没有，或之前没发布过）才通知订阅者，否则天天重复打扰
+        boolean newlyPublished = isNotPublishedYet(cloudMusicAlbum.getId());
+
         ArticleBean articleBean = new ArticleBean();
         articleBean.setTitle(cloudMusicAlbum.getName());
         articleBean.setAccessCount(0);
@@ -562,7 +584,45 @@ public class HomeMusicService {
         List<CloudMusicTrack> songs = cloudMusicAlbum.getSongs();
         this.saveCloudMusicTrackList(songs, articleBean);
 
+        if (newlyPublished) {
+            collectPublished(articleBean);
+        }
         log.info("save cloud music album: {}", cloudMusicAlbum.getName());
+    }
+
+    /**
+     * 该网易云专辑在站内是否「此前没有发布过」。
+     */
+    private boolean isNotPublishedYet(Long cloudMusicId) {
+        LambdaQueryWrapper<ArticleBean> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(ArticleBean::getCloudMusicId, cloudMusicId);
+        List<ArticleBean> existing = articleMapper.selectList(queryWrapper);
+        if (existing.isEmpty()) {
+            return true;
+        }
+        return existing.stream().noneMatch(article -> "1".equals(article.getPublishFlg()));
+    }
+
+    /**
+     * 记录一个「专辑发布」事件（供订阅通知汇总）。
+     *
+     * <p>通知失败绝不能影响发布本身，所以这里只收集不发送，异常也只记日志。
+     */
+    private void collectPublished(ArticleBean articleBean) {
+        if (publishEventCollector == null) {
+            return;
+        }
+        try {
+            publishEventCollector.collect(new AlbumPublishedEvent(
+                    articleBean.getId(),
+                    articleBean.getTitle(),
+                    articleBean.getArtist(),
+                    articleBean.getCloudMusicPicUrl(),
+                    articleBean.getCloudMusicId(),
+                    articleBean.getPublishDate() != null ? articleBean.getPublishDate() : new Date()));
+        } catch (RuntimeException e) {
+            log.error("记录专辑发布事件失败: albumId={}, error={}", articleBean.getId(), e.getMessage(), e);
+        }
     }
 
     public void saveArtist(CloudMusicArtist artist) {
