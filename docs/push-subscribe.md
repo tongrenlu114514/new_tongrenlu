@@ -92,7 +92,7 @@ mysql -h 121.37.183.44 -u <user> -p tongrenlu < sql/20261214/m_subscriber.sql
 | --- | --- | --- |
 | `PUSH_ENABLED` | 订阅功能总开关（订阅、确认、通知都受它控制） | `true`（web 与 tool 都是） |
 | `SITE_BASE_URL` | 站点对外地址（推送里的链接必须是绝对地址） | `http://121.37.183.44/tongrenlu` |
-| `PUSH_SITE_NAME` | 站点名（推送标题前缀、正文署名） | 空（**留空会让标题变成「[] 新增 N 张专辑」，用环境变量给值**） |
+| `PUSH_SITE_NAME` | 站点名 —— ⚠️ **当前不生效**，见下方说明 | 空（配了也不影响推送内容） |
 | `PUSH_MAX_ALBUMS` | 单条通知最多列出几张专辑 | `30` |
 | `SUBSCRIBER_KEY_SECRET` | **订阅者 SendKey 的加密密钥**（至少 16 位） | 空（未配置＝订阅接口拒绝） |
 | `SERVERCHAN_ENABLED` | 是否给维护者自己推一条 | web `false` / tool `true` |
@@ -101,6 +101,12 @@ mysql -h 121.37.183.44 -u <user> -p tongrenlu < sql/20261214/m_subscriber.sql
 | `PUSH_DIGEST_INTERVAL_MS` | 汇总发送周期（毫秒，tool 模块） | `600000` |
 | `SUBSCRIBER_RSA_KEY_FILE` | **web 模块专用**：RSA 私钥文件路径（传输加密） | 空（未配置＝前端拒绝提交） |
 | `SUBSCRIBER_RSA_PRIVATE_KEY` | RSA 私钥内联 PEM（`\n` 表示换行），一般用文件方式 | 空 |
+
+> ⚠️ **`PUSH_SITE_NAME` 目前是空跑配置**：推送标题里的站点名是**写死在代码里**的
+> （`SubscriptionNotifier` 里固定为「[东方同人录] 请确认订阅新专辑通知」「[东方同人录] 新增 N 张专辑」），
+> `PushProperties` 里根本没有 `siteName` 字段，`app.push.site-name` 也没有任何代码读取它。
+> 所以配这个变量**不会**让标题变成「[自定义站名] …」，标题恒为「[东方同人录] …」；
+> 真要改标题得改 `SubscriptionNotifier`（本轮只对齐文档，未改代码）。
 
 > `SUBSCRIBER_KEY_SECRET` **一旦定下就不能随便改**：换了密钥，库里已存的密文解不开（订阅会推不出去）。
 > **web 与 tool 必须配置同一个值**：web 用它加密访客的 key 落库，tool 用它解密后推送。
