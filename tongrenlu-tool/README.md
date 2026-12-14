@@ -15,6 +15,14 @@
 | `TOOL_AUTH_PASSWORD` | 认证口令（必填，不能是默认值） | 空 |
 | `TONGRLU_PLAYLIST_PROGRESS_DIR` | 歌单导入进度目录（**生产必设**，父目录需存在且进程可写） | 运行目录下的 `data/playlist_progress` |
 | `TONGRLU_BATCH_PROGRESS_DIR` | 批处理进度目录（**生产必设**，父目录需存在且进程可写） | `data` |
+| `TOOL_DAILY_IMPORT_ENABLED` | 每日歌单导入总开关 | `true` |
+| `TOOL_DAILY_IMPORT_CRON` | 每日触发时间（Spring cron，6 位：秒 分 时 日 月 周） | `0 0 20 * * ?` |
+| `TOOL_DAILY_IMPORT_ZONE` | 每日触发时区 | `Asia/Shanghai` |
+| `TOOL_DAILY_IMPORT_UID` | 检查的网易云用户 ID（歌单归属账号） | `1680858399` |
+| `TOOL_DAILY_IMPORT_WINDOW_HOURS` | 检查窗口（小时） | `24` |
+| `TOOL_DAILY_IMPORT_EXCLUDE_IDS` | 排除的歌单 ID（逗号分隔，永不导入） | `8248011702` |
+| `TOOL_DAILY_IMPORT_MAX_DURATION_MINUTES` | 单轮最长执行时间（分钟） | `240` |
+| `TOOL_DAILY_IMPORT_STATE_DIR` | 每日导入状态目录（**生产必设**，父目录需存在且进程可写） | 运行目录下的 `data/playlist_daily_import` |
 
 生产推荐取值（父目录建一次即可，两级子目录不必预先创建）：
 
@@ -26,6 +34,7 @@ sudo chown -R <tool服务用户> /var/lib/tongrenlu/progress
 ```
 TONGRLU_PLAYLIST_PROGRESS_DIR=/var/lib/tongrenlu/progress/playlist
 TONGRLU_BATCH_PROGRESS_DIR=/var/lib/tongrenlu/progress/batch
+TOOL_DAILY_IMPORT_STATE_DIR=/var/lib/tongrenlu/progress/daily-import
 ```
 
 ## 部署注意
@@ -215,6 +224,14 @@ curl -u admin:'<口令>' -N -X POST "http://127.0.0.1:8080/playlist/retry-failed
 | `app.playlist-import.retry-scan-initial-delay-ms` | 扫描首次延迟 | `600000`（10 分钟） |
 | `app.batch-import.progress-dir` | 批处理（`/album/import`、`/artist/import`）的进度目录，`album_progress.txt` / `progress.txt` / `artist_progress.txt` 都放这里；对应环境变量 `TONGRLU_BATCH_PROGRESS_DIR`、系统属性 `-Dtongrenlu.batch.progress-dir` | 运行目录下的 `data` |
 | `app.batch-import.album-source` | 批处理的专辑源文件（`/album/import` 用）；仓库里的同名文件不移动、不删除 | `classpath:data/ls.txt` |
+| `app.playlist-daily-import.enabled` | 每日导入总开关；对应环境变量 `TOOL_DAILY_IMPORT_ENABLED` | `true` |
+| `app.playlist-daily-import.cron` | 每日触发时间（Spring cron，6 位）；对应 `TOOL_DAILY_IMPORT_CRON` | `0 0 20 * * ?` |
+| `app.playlist-daily-import.zone` | 每日触发时区；对应 `TOOL_DAILY_IMPORT_ZONE` | `Asia/Shanghai` |
+| `app.playlist-daily-import.uid` | 检查的网易云用户 ID；对应 `TOOL_DAILY_IMPORT_UID` | `1680858399` |
+| `app.playlist-daily-import.window-hours` | 检查窗口（小时）；对应 `TOOL_DAILY_IMPORT_WINDOW_HOURS` | `24` |
+| `app.playlist-daily-import.exclude-ids` | 排除的歌单 ID（逗号分隔）；对应 `TOOL_DAILY_IMPORT_EXCLUDE_IDS` | `8248011702` |
+| `app.playlist-daily-import.max-duration-minutes` | 单轮最长执行时间（分钟），超时不再启动新歌单；对应 `TOOL_DAILY_IMPORT_MAX_DURATION_MINUTES` | `240` |
+| `app.playlist-daily-import.state-dir` | 每日导入状态目录（上次检查时间 + 待办歌单）；对应 `TOOL_DAILY_IMPORT_STATE_DIR` | 运行目录下的 `data/playlist_daily_import` |
 
 > 旧变量 `TONGRLU_PLAYLIST_PROGRESS_FILE`（旧的单文件变量）与拼错的 `TONGRENU_BATCH_PROGRESS_DIR` **不再识别**；
 > 保留在环境里也不会生效。
@@ -224,3 +241,37 @@ curl -u admin:'<口令>' -N -X POST "http://127.0.0.1:8080/playlist/retry-failed
 tool 模块内置定时扫描（`@Scheduled`）：遍历进度目录里的歌单，只重试 `type=insert`
 且 `attempts` 未达预算上限的条目；`permanent` / `transient` / 次数用尽的条目一律跳过并在日志里说明。
 扫描与人工导入、人工补导共用同一把歌单锁。
+
+## 每日歌单导入（自动）
+
+每天 20:00（`Asia/Shanghai`）自动检查「最近 24 小时内更新过的歌单」，对命中的歌单执行专辑导入。
+
+判定口径：
+
+- **时间窗起点 = max(24 小时, 距上次检查的时间)**：上一轮没跑成（服务停机、调度没触发）时窗口自动补宽，
+  中间几天的更新不会漏。
+- **更新时间取三个时间戳的最大值**：`updateTime` / `trackUpdateTime` / `trackNumberUpdateTime`。
+  维护者往既有歌单里**加曲**时只刷新 `trackUpdateTime`，`updateTime` 可能长期不动
+  （实测同一批歌单：`trackUpdateTime` 命中 42 个，`updateTime` 命中 0 个）——
+  只看 `updateTime` 会永远漏掉加曲的歌单。
+- **排除名单**：`TOOL_DAILY_IMPORT_EXCLUDE_IDS` 里的歌单永不导入，也不进待办清单。
+- **待办清单**：命中但没导完的（超时、被别的导入占用、失败清单非空）进待办，下一轮无条件重试 ——
+  歌单一旦滑出时间窗就再也等不到了。
+
+执行方式：**进程内直接调用导入引擎**（与 `/playlist/import` 同一套断点续传、失败分类、互斥锁），
+不走 HTTP，**因此与 Basic 认证无关**。整轮在独立后台线程里跑，不占住 Spring 调度线程；
+同一时刻只允许一轮在跑，上一轮没结束就跳过本轮。单轮超过
+`TOOL_DAILY_IMPORT_MAX_DURATION_MINUTES` 就不再启动新歌单，剩下的留到下一轮。
+
+自检端点（受 Basic 认证保护）：
+
+```bash
+# 只看会导哪些歌单：不触发导入、不改状态
+curl -u admin:'<口令>' "http://127.0.0.1:8080/playlist/daily-import/preview"
+
+# 手动触发一轮（后台执行，立即返回）
+curl -u admin:'<口令>' "http://127.0.0.1:8080/playlist/daily-import/run"
+```
+
+状态文件：`<状态目录>/daily_import_state.json`，记录上次检查时间与待办歌单，
+形如 `{"lastCheckAt": "2026-12-14T12:00:00Z", "pending": [123]}`。
