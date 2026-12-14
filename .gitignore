@@ -40,7 +40,7 @@ build/
 
 .claude
 .idea
-.mvn
+.openidea/
 nul
 .iflow
 

@@ -1,0 +1,6 @@
+# Maven Wrapper: mvnw 是 POSIX shell 脚本，必须保持 LF，否则 Git Bash 下会因 CRLF 报错
+mvnw text eol=lf
+mvnw.cmd text eol=crlf
+
+# 本文件历史上是混合行尾，按原样存储，避免整文件被规范化成无谓的大 diff
+.gitignore -text
