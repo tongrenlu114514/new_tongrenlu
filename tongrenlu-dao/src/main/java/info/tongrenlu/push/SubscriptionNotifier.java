@@ -1,5 +1,6 @@
 package info.tongrenlu.push;
 
+import info.tongrenlu.config.FoliaConfig;
 import info.tongrenlu.domain.SubscriberBean;
 import info.tongrenlu.service.SubscriberService;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,9 @@ import java.util.List;
  *
  * <p>每条通知推送里都带<b>退订链接</b>（每个订阅者一个令牌），访客点一下即可退订。
  *
+ * <p>专辑条目的链接指向 <b>Folia 播放器</b>（{@code {base}/?album={站内专辑ID}}），
+ * 点一下直接听；末尾另有「进入音乐库」指向站内音乐库列表。
+ *
  * <p>通知正文只由本站生成（访客不能自定义内容），推送地址也只由访客自己的 key 推导，
  * 所以本站不会变成「用别人的 key 往任意地址发消息」的中继。
  */
@@ -28,6 +32,7 @@ public class SubscriptionNotifier {
     private final ServerChanClient serverChanClient;
     private final SubscriberKeyCipher keyCipher;
     private final PushProperties properties;
+    private final FoliaConfig foliaConfig;
 
     /**
      * 发送一批发布通知。
@@ -126,7 +131,7 @@ public class SubscriptionNotifier {
                 break;
             }
             shown++;
-            sb.append("- [").append(event.title()).append("](").append(cloudMusicLink(event)).append(")");
+            sb.append("- [").append(event.title()).append("](").append(albumLink(event)).append(")");
             if (event.artist() != null && !event.artist().isBlank()) {
                 sb.append(" — ").append(event.artist());
             }
@@ -139,11 +144,19 @@ public class SubscriptionNotifier {
         return sb.toString();
     }
 
-    private String cloudMusicLink(AlbumPublishedEvent event) {
-        if (event.cloudMusicId() == null) {
-            return siteUrl() + "/album.html";
+    /**
+     * 专辑链接：点推送里的专辑名直接进 Folia 播放器（{base}/?album={站内专辑ID}）。
+     *
+     * <p>站内专辑 ID 缺失时（理论上不该发生）退回网易云页面，再不行就回音乐库列表。
+     */
+    private String albumLink(AlbumPublishedEvent event) {
+        if (event.articleId() != null) {
+            return foliaConfig.albumUrl(event.articleId());
         }
-        return "https://music.163.com/album?id=" + event.cloudMusicId();
+        if (event.cloudMusicId() != null) {
+            return "https://music.163.com/album?id=" + event.cloudMusicId();
+        }
+        return siteUrl() + "/album.html";
     }
 
     private String siteUrl() {

@@ -7,7 +7,7 @@
 
 | 模块 | 内容 |
 | --- | --- |
-| dao | `m_subscriber` 实体 / Mapper / `SubscriberService`、`SubscriberKeyCipher`（AES-GCM 存储加密）、`RsaKeyProtector`（RSA 传输加密）、`SubscriptionNotifier`、`ServerChanClient`、`PublishEventCollector` |
+| dao | `m_subscriber` 实体 / Mapper / `SubscriberService`、`SubscriberKeyCipher`（AES-GCM 存储加密）、`RsaKeyProtector`（RSA 传输加密）、`SubscriptionNotifier`、`ServerChanClient`、`PublishEventCollector`、`FoliaConfig`（推送里的播放器地址） |
 | web | 公开订阅接口 `ApiSubscriptionController` + 首页订阅区块（含本地 vendor 的 `forge.min.js`） |
 | tool | 汇总发送任务 `SubscriptionDigestJob` + 发布事件挂点（`HomeMusicService`） |
 | sql | `sql/20261214/m_subscriber.sql`（需手工执行） |
@@ -20,7 +20,7 @@
 3. 访客点推送里的链接 → `GET /api/subscribe/confirm?token=...` → `status='1'`，订阅生效；
 4. 新专辑发布（`publish_flg` 由非 1 变 1）→ 事件进内存缓冲；
 5. `SubscriptionDigestJob`（默认每 10 分钟）把缓冲里的专辑汇总成**一条推送**发给每位订阅者，
-   维护者自己也收一条；
+   维护者自己也收一条；推送正文里每张专辑都带一个 **Folia 播放器深链**（点专辑名直接听）；
 6. 每条通知推送里都带**退订链接**（`GET /api/subscribe/unsubscribe?token=...`），一键退订。
 
 ### 什么算「新专辑发布」
@@ -31,6 +31,23 @@
 - 每日歌单导入（`saveCloudMusicAlbum`）：库里没有这张专辑、或它此前没发布过才算。
 
 每日导入会反复重导同一批专辑，**已发布过的不会重复通知**，否则订阅者天天收到同一批专辑。
+
+## 推送正文里的链接
+
+一条汇总推送里有三类链接，全部是绝对地址（手机点开即用）：
+
+| 链接 | 指向 | 地址 |
+| --- | --- | --- |
+| 专辑名 | **Folia 播放器深链**，点开直接落到那张专辑 | `http://121.37.183.44/folia/?album=<站内专辑ID>` |
+| 进入音乐库 | 站内音乐库列表 | `{SITE_BASE_URL}/album.html` |
+| 退订 | 本站退订接口（每人一个令牌） | `{SITE_BASE_URL}/api/subscribe/unsubscribe?token=…` |
+
+专辑深链里的 `album` 用的是**站内专辑 ID**（`m_article.id`），不是网易云的专辑 ID——
+和前端 `folia-player.js`、后端 `/api/music/folia-album-url` 用的是同一个 ID 口径。
+地址由 `FOLIA_BASE_URL`（Spring 里是 `folia.base-url`）决定，**web 与 tool 用同一份配置**，
+末尾斜杠可有可无，拼出来都一样（`.../folia/?album=1`）。
+
+> 只有站内专辑 ID 缺失（理论上不会发生）时才退回网易云专辑页。
 
 ## 订阅者 SendKey 怎么存
 
@@ -94,6 +111,7 @@ mysql -h 121.37.183.44 -u <user> -p tongrenlu < sql/20261214/m_subscriber.sql
 | `SITE_BASE_URL` | 站点对外地址（推送里的链接必须是绝对地址） | `http://121.37.183.44/tongrenlu` |
 | `PUSH_SITE_NAME` | 站点名 —— ⚠️ **当前不生效**，见下方说明 | 空（配了也不影响推送内容） |
 | `PUSH_MAX_ALBUMS` | 单条通知最多列出几张专辑 | `30` |
+| `FOLIA_BASE_URL` | Folia 播放器地址（推送里的专辑链接 = `{base}/?album={站内专辑ID}`） | `http://121.37.183.44/folia/` |
 | `SUBSCRIBER_KEY_SECRET` | **订阅者 SendKey 的加密密钥**（至少 16 位） | 空（未配置＝订阅接口拒绝） |
 | `SERVERCHAN_ENABLED` | 是否给维护者自己推一条 | web `false` / tool `true` |
 | `SERVERCHAN_SENDKEY` | 维护者自己的 SendKey（**只走环境变量，不入库**） | 空 |

@@ -1,5 +1,6 @@
 package info.tongrenlu.push;
 
+import info.tongrenlu.config.FoliaConfig;
 import info.tongrenlu.domain.SubscriberBean;
 import info.tongrenlu.service.SubscriberService;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,12 @@ class SubscriptionNotifierTest {
             new AlbumPublishedEvent(1L, "东方绯想天", "同人社团", "http://img/cover.jpg", 555L, new Date()));
 
     private static final String KEY = "sctp123456tAbCdEfGhIjKlMnOpQrSt";
+
+    private FoliaConfig folia() {
+        FoliaConfig config = new FoliaConfig();
+        config.setBaseUrl("http://121.37.183.44/folia/");
+        return config;
+    }
 
     private SubscriberKeyCipher cipher() {
         return cipher("test-secret-key-0123456789");
@@ -58,7 +65,7 @@ class SubscriptionNotifierTest {
         ServerChanClient serverChanClient = mock(ServerChanClient.class);
 
         SubscriptionNotifier notifier = new SubscriptionNotifier(
-                subscriberService, serverChanClient, cipher(), properties);
+                subscriberService, serverChanClient, cipher(), properties, folia());
 
         assertThat(notifier.notifyPublished(EVENTS)).isZero();
         verify(serverChanClient, never()).pushTo(anyString(), any(), any());
@@ -75,7 +82,7 @@ class SubscriptionNotifierTest {
         when(serverChanClient.push(any(), any())).thenReturn(true);
 
         SubscriptionNotifier notifier = new SubscriptionNotifier(
-                subscriberService, serverChanClient, cipher(), properties);
+                subscriberService, serverChanClient, cipher(), properties, folia());
 
         int pushed = notifier.notifyPublished(EVENTS);
 
@@ -95,7 +102,7 @@ class SubscriptionNotifierTest {
         when(serverChanClient.pushTo(anyString(), any(), any())).thenReturn(true);
 
         SubscriptionNotifier notifier = new SubscriptionNotifier(
-                subscriberService, serverChanClient, cipher, properties);
+                subscriberService, serverChanClient, cipher, properties, folia());
 
         assertThat(notifier.notifyPublished(EVENTS)).isEqualTo(1);
         verify(serverChanClient).pushTo(eq(KEY), any(), any());
@@ -114,13 +121,34 @@ class SubscriptionNotifierTest {
         when(serverChanClient.pushTo(anyString(), any(), any())).thenReturn(true);
 
         SubscriptionNotifier notifier = new SubscriptionNotifier(
-                subscriberService, serverChanClient, cipher, properties);
+                subscriberService, serverChanClient, cipher, properties, folia());
         notifier.notifyPublished(EVENTS);
 
         ArgumentCaptor<String> desp = ArgumentCaptor.forClass(String.class);
         verify(serverChanClient).pushTo(eq(KEY), any(), desp.capture());
         assertThat(desp.getValue()).contains("/api/subscribe/unsubscribe?token=token-123");
         assertThat(desp.getValue()).contains("东方绯想天");
+    }
+
+    @Test
+    void 专辑链接指向Folia播放器() {
+        PushProperties properties = new PushProperties();
+        properties.setEnabled(true);
+        SubscriberKeyCipher cipher = cipher();
+        SubscriberService subscriberService = mock(SubscriberService.class);
+        when(subscriberService.listActive()).thenReturn(List.of(subscriber(cipher, "token-123")));
+        ServerChanClient serverChanClient = mock(ServerChanClient.class);
+        when(serverChanClient.pushTo(anyString(), any(), any())).thenReturn(true);
+
+        SubscriptionNotifier notifier = new SubscriptionNotifier(
+                subscriberService, serverChanClient, cipher, properties, folia());
+        notifier.notifyPublished(EVENTS);
+
+        ArgumentCaptor<String> desp = ArgumentCaptor.forClass(String.class);
+        verify(serverChanClient).pushTo(eq(KEY), any(), desp.capture());
+        // 点专辑名直接进 Folia 播放器（站内专辑 ID = 1），不再指向网易云页面
+        assertThat(desp.getValue()).contains("http://121.37.183.44/folia/?album=1");
+        assertThat(desp.getValue()).doesNotContain("music.163.com");
     }
 
     @Test
@@ -139,7 +167,7 @@ class SubscriptionNotifierTest {
         when(serverChanClient.pushTo(anyString(), any(), any())).thenReturn(true);
 
         SubscriptionNotifier notifier = new SubscriptionNotifier(
-                subscriberService, serverChanClient, cipher, properties);
+                subscriberService, serverChanClient, cipher, properties, folia());
 
         assertThatCode(() -> notifier.notifyPublished(EVENTS)).doesNotThrowAnyException();
         assertThat(notifier.notifyPublished(EVENTS)).isEqualTo(1);
@@ -152,16 +180,16 @@ class SubscriptionNotifierTest {
         SubscriberService subscriberService = mock(SubscriberService.class);
         ServerChanClient serverChanClient = mock(ServerChanClient.class);
 
-        assertThat(new SubscriptionNotifier(subscriberService, serverChanClient, cipher(), properties)
+        assertThat(new SubscriptionNotifier(subscriberService, serverChanClient, cipher(), properties, folia())
                 .isPushAvailable()).isTrue();
 
         properties.setEnabled(false);
-        assertThat(new SubscriptionNotifier(subscriberService, serverChanClient, cipher(), properties)
+        assertThat(new SubscriptionNotifier(subscriberService, serverChanClient, cipher(), properties, folia())
                 .isPushAvailable()).isFalse();
 
         PushProperties noSecret = new PushProperties();
         noSecret.setEnabled(true);
-        assertThat(new SubscriptionNotifier(subscriberService, serverChanClient, cipher("short"), noSecret)
+        assertThat(new SubscriptionNotifier(subscriberService, serverChanClient, cipher("short"), noSecret, folia())
                 .isPushAvailable()).isFalse();
     }
 }
